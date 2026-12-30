@@ -4,26 +4,27 @@ A small, dependency-free **Python data-quality gate for CSV analytics pipelines*
 
 CSV extracts can appear to load successfully while violating assumptions made by business intelligence reports: a duplicate key can inflate a total, a new status can disappear in a filter, or an invalid date can fail a refresh. This kit validates the schema and expected data before a downstream refresh.
 
-> **Initial release (v0.1.0).** Designed with AI assistance as a portfolio seed; synthetic data only. It is a new project with no verified third-party adoption or production maintenance history. Review source, tests and limitations before relying on it.
+> **Early-stage project (v0.2.0 source).** Developed with AI assistance; synthetic data only. There is no verified third-party adoption or production maintenance history. Review source, tests and limitations before relying on it.
 
 ## Architecture
 
-```text
-         JSON contract
-              |
-              v
- CSV ----> Python validation --------> value-free JSON diagnostics
-              |                                    |
-         exit code 0                           Quality monitor
-              |                                  Power BI
-              v
-      typed SQLite staging
-              |
-         SQL key checks ---------> fail if duplicate dimension/orphan
-              |
-              v
-        reporting_orders
+```mermaid
+flowchart LR
+    CSV["Incoming CSV"] --> COPY["Private staging copy"]
+    C["JSON data contract"] --> COPY
+    COPY --> CHECK["Python validation"]
+    CHECK -->|Fail| DIAG["Value-free JSON diagnostics"]
+    CHECK -->|Pass| RUN["Run bundle: CSV + contract + report"]
+    RUN --> M["SHA-256 manifest"]
+    M --> VERIFY["verify: hashes + revalidation"]
+    VERIFY -->|Fail| STOP["Block downstream refresh"]
+    VERIFY -->|Pass| SQL["Optional SQLite relational gate"]
+    SQL -->|Fail| STOP
+    SQL -->|Pass| BI["Reporting view / Power BI"]
+    DIAG --> MONITOR["Power BI quality monitor"]
 ```
+
+The snapshot workflow is optional; the original single-file validation command remains available. The example SQL pipeline performs its own gate and can be adapted to a verified snapshot.
 
 ## Quick start (Python 3.10+)
 
@@ -44,10 +45,40 @@ Use `python -m unittest discover -s tests -v` to run the test suite. Optional in
 | Code | Meaning |
 | --- | --- |
 | 0 | All checks passed |
-| 1 | Validation failed, unreadable CSV, or a fatal CSV/header error |
-| 2 | Invalid contract, CLI usage, or report write error |
+| 1 | Validation failed; unreadable/malformed CSV in original validation; or bundle verification failed |
+| 2 | Invalid contract, CLI usage, or snapshot/report creation error |
 
 A nonzero code should stop the analytics refresh. Do not load incomplete reports as evidence of good quality.
+
+## Reproducible validation snapshots (v0.2)
+
+A report that passes today is not evidence that a different CSV will pass tomorrow. The optional snapshot command creates a new run directory by copying the CSV and contract, validating the **copied bytes**, and saving an integrity manifest only for a passing run.
+
+```bash
+python -m tabular_contract snapshot examples/orders_valid.csv --contract examples/orders.contract.json --bundle outputs/run-001
+python -m tabular_contract verify outputs/run-001
+```
+
+A successful run has this structure:
+
+```text
+outputs/run-001/
+├── snapshot.csv   # Exact validated copy; retains original raw data.
+├── contract.json  # Exact contract copy used to check it.
+├── report.json    # The normal validation report.
+└── manifest.json  # Byte lengths and SHA-256 digests of the three files.
+```
+
+- `snapshot` exits 0 on pass, 1 on data-quality failure, 2 on configuration or creation errors. A failed quality check prints the value-free report and never publishes a bundle.
+- Existing destination directories are not overwritten. New run directories are created with restricted permissions on platforms that support POSIX directory modes; use explicit access controls and storage policies.
+- The manifest is written last. Treat missing, incomplete or unverifiable manifests as failures, including after an interrupted write.
+- `verify` recalculates all content lengths/hashes and reruns the current version of validation against the bundled contract and CSV. Exit code 0 means the bundle currently matches its manifest and passing report; 1 means verification failed.
+- Hashes are **not signatures**. Anyone with write access could change the data and rebuild a matching bundle. Do not treat verification as authentication or proof that the data came from a trusted source.
+- Run verification before each downstream load, use an access-controlled run directory and do not modify it between verification and consumption. The bundle format is not a filesystem lock or an orchestrator.
+
+Only the diagnostics and manifest are value-free. The bundle contains the actual CSV and its contract. Keep those files private; do not commit real datasets or secrets to version control.
+
+The JSON bundle format has its own `bundle_version: 1`; the original `report_version: 1` is unchanged.
 
 ## Configure a contract
 
@@ -109,14 +140,18 @@ Example files are completely fictional, unrelated to any employer. There are no 
 - Standard comma-separated UTF-8 CSV only (UTF-8 BOM accepted). It is not a general database profiler, schema registry, or enterprise ETL framework.
 - Rows are parsed incrementally; exact duplicate detection retains distinct key tuples in memory. Large datasets may need database-side key checks or disk-backed state. The SQLite demonstration also uses an in-memory staging DB.
 - The input contract is trusted: complex regular expressions can be computationally expensive. Do not run untrusted contracts, or accept arbitrary paths from untrusted remote users. A validator report is not an anonymisation guarantee.
-- The demo pipeline expects files to remain unchanged during the run, including between the preflight and the load. For production, orchestrate an immutable per-run snapshot, authenticated sources, audit identifiers, access controls, and report retention.
+- The SQLite demo expects inputs to remain unchanged during the run, including between the preflight and load. A passing run bundle supports that workflow, but production systems still need immutable storage, verified source provenance, audit identifiers, access control and retention.
 - No time-series freshness, statistical anomaly detection, or general cross-dataset checks in the Python package. SQL checks are purpose-built illustrative examples. The package checks syntax and rules, not correctness of business assumptions.
-- No external network or paid service is required. The included GitHub Actions file is a suggested CI configuration; it has not been run on GitHub and hosting/account limits remain the publisher's responsibility.
+- No external network or paid service is required. The included GitHub Actions configuration runs the test suite and CLI examples; the current release must pass CI before relying on its results. Hosting/account limits remain the publisher's responsibility.
 
-## Before publishing
+## Contribution and roadmap
 
-The proposed MIT licence contains placeholders and is **a draft only**. The intended maintainer must assess ownership, fill the copyright year and holder, confirm the licence, review the implementation and test the BI examples. No public release, usage or contribution record exists yet.
+The project is published under the [MIT licence](LICENSE). Read the [contribution guide](CONTRIBUTING.md) and [changelog](CHANGELOG.md). Use fictional samples when reporting defects, and never upload employer or customer information.
 
-Suggested first issues after review: test real quoting edge cases with synthetic input; add a content digest and immutable-run manifest for refresh lineage; evaluate a disk-backed uniqueness mode with generated data; verify the Power BI query examples in Desktop. Welcome genuine feedback after publication and record only actual work.
+Possible next work, driven by real needs and feedback:
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+- Verify the Power BI query examples in Desktop and document reproducible screenshots.
+- Evaluate disk-backed key uniqueness for larger datasets.
+- Add contract evolution checks so schema changes can be reviewed before deployment.
+
+No external contribution or verified adoption is claimed. AI-assisted changes should be disclosed and tested; maintainers should review any generated patch before publication.

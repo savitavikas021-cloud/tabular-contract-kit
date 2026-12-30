@@ -22,6 +22,17 @@ These are readable Power Query M and DAX examples, **not** a PBIX file. Power BI
 
 ## Load only validated data
 
+For the version 0.2 snapshot workflow, create and verify a local run directory:
+
+```bash
+python -m tabular_contract snapshot examples/orders_valid.csv --contract examples/orders.contract.json --bundle outputs/run-001
+python -m tabular_contract verify outputs/run-001
+```
+
+Then set `ReportPath` to `outputs/run-001/report.json` and `SnapshotPath` to `outputs/run-001/snapshot.csv` (absolute paths) instead of the original files. The orchestrator must stop on any nonzero exit from either command and prevent writes to the run directory before consumption. The Power Query source does not independently verify the SHA-256 manifest.
+
+For the original CLI workflow:
+
 For a separate analytics report, switch to the valid report and use its matching `examples/orders_valid.csv` as `SnapshotPath`. Create a query named `Orders` from `Orders.pq`. Then add the revenue measure in `Measures.dax`, format it as EUR and optionally show it by region.
 
 Expected totals per region from the CLI/SQL-tested sample: North €33.00, South €62.50, West −€7.97. Their sum is **€87.53**. Prices represent synthetic unit prices with returns treated as negative. The CSV schema allows decimal prices; the SQLite demo requires exact cents and rejects fractional cents. For consistency use the included two-decimal sample. For real financial data, specify rounding and currency conventions explicitly.

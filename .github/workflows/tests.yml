@@ -28,3 +28,13 @@ jobs:
           test "$status" -eq 1
       - name: Exercise SQLite pipeline
         run: python examples/run_sql_pipeline.py
+      - name: Create and verify a passing snapshot
+        run: |
+          python -m tabular_contract snapshot examples/orders_valid.csv --contract examples/orders.contract.json --bundle outputs/accepted
+          python -m tabular_contract verify outputs/accepted
+      - name: Reject a failing snapshot
+        run: |
+          status=0
+          python -m tabular_contract snapshot examples/orders_invalid.csv --contract examples/orders.contract.json --bundle outputs/rejected || status=$?
+          test "$status" -eq 1
+          test ! -e outputs/rejected

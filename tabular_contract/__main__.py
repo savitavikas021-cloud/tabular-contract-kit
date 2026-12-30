@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from .core import ContractError, load_contract, validate_csv
+from .bundle import BundleError, create_bundle, verify_bundle
 
 
 def _write_atomic(path: Path, payload: str) -> None:
@@ -26,8 +27,9 @@ def _write_atomic(path: Path, payload: str) -> None:
             name.unlink(missing_ok=True)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate CSV data before SQL/Power BI refresh.")
+def _validate_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Validate CSV data before SQL/Power BI refresh.",
+                                     epilog="Also available: snapshot --help and verify --help.")
     parser.add_argument("csv_file", type=Path)
     parser.add_argument("--contract", type=Path, required=True, help="JSON contract")
     parser.add_argument("--report", type=Path, help="Atomic JSON report file; default stdout")
@@ -51,6 +53,53 @@ def main(argv: list[str] | None = None) -> int:
         print("Unable to write report.", file=sys.stderr)
         return 2
     return 0 if report["status"] == "pass" else 1
+
+
+def _snapshot_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="tabular-contract snapshot",
+        description="Validate a copied CSV and publish a new fingerprinted run directory on pass.",
+    )
+    parser.add_argument("csv_file", type=Path)
+    parser.add_argument("--contract", type=Path, required=True)
+    parser.add_argument("--bundle", type=Path, required=True, help="New run directory; must not exist")
+    parser.add_argument("--sample-limit", type=int, default=20)
+    args = parser.parse_args(argv)
+    if args.sample_limit < 0:
+        parser.error("--sample-limit must be non-negative")
+    try:
+        report = create_bundle(args.csv_file, args.contract, args.bundle, sample_limit=args.sample_limit)
+    except (BundleError, ContractError) as exc:
+        print(f"Snapshot error: {exc}", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    return 0 if report["status"] == "pass" else 1
+
+
+def _verify_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="tabular-contract verify",
+        description="Check bundle fingerprints and rerun its CSV validation.",
+    )
+    parser.add_argument("bundle", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        report = verify_bundle(args.bundle)
+    except (BundleError, ContractError) as exc:
+        # Bundle corruption/mismatch is a failed check, not a success or usage error.
+        sys.stdout.write(json.dumps({"status": "fail", "reason": str(exc)}, indent=2) + "\n")
+        return 1
+    sys.stdout.write(json.dumps(report, indent=2) + "\n")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "snapshot":
+        return _snapshot_main(args[1:])
+    if args and args[0] == "verify":
+        return _verify_main(args[1:])
+    return _validate_main(args)
 
 
 if __name__ == "__main__":
