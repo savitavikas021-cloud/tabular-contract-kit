@@ -66,8 +66,12 @@ def load_contract(path: str | Path) -> dict[str, Any]:
     """Parse JSON and reject typos, invalid types, and contradictory bounds."""
     try:
         with Path(path).open(encoding="utf-8-sig") as file:
-            spec = json.load(file, object_pairs_hook=_object, parse_constant=_reject_json_constant)
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            # Preserve JSON fractional limits until validation, without a float round trip.
+            spec = json.load(file, object_pairs_hook=_object, parse_float=Decimal,
+                             parse_constant=_reject_json_constant)
+    except ContractError:
+        raise
+    except (OSError, ValueError, InvalidOperation) as exc:
         raise ContractError("unable to read valid UTF-8 JSON contract") from exc
 
     if not isinstance(spec, dict) or set(spec) - CONTRACT_FIELDS:
@@ -115,10 +119,13 @@ def load_contract(path: str | Path) -> dict[str, Any]:
             if op not in rules:
                 continue
             raw = rules[op]
-            if kind not in {"integer", "number"} or type(raw) not in {int, float, str}:
+            if kind not in {"integer", "number"} or type(raw) not in {int, Decimal, str}:
                 raise ContractError(f"{name!r}: {op} requires a numeric value and column")
             try:
                 bounds[op] = _number(str(raw), kind)
+                if isinstance(raw, Decimal):
+                    # Keep the returned contract JSON-serializable.
+                    rules[op] = str(raw)
             except ValueError as exc:
                 raise ContractError(f"{name!r}: invalid {op} bound") from exc
         if "min" in bounds and "max" in bounds and bounds["min"] > bounds["max"]:

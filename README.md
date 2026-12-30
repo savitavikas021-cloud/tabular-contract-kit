@@ -102,7 +102,7 @@ The JSON bundle format has its own `bundle_version: 1`; the original `report_ver
 | Header | Every declared column must exist once, including optional-value columns; order is flexible. Extra columns are rejected by default. Names are case-sensitive. |
 | Required | Empty and whitespace-only cells fail when required. Nonempty values are not automatically trimmed or normalised by the validator. |
 | Types | String, integer, finite decimal number, calendar date (`YYYY-MM-DD`), Boolean (`true` or `false`). Thousands separators and locale-specific decimals are not accepted. |
-| Bounds | Inclusive min/max for integer or number fields; use strings for exact decimal bounds. |
+| Bounds | Inclusive min/max for integer or number fields; decimal bounds are read exactly from JSON numeric literals or strings. |
 | Enum | Nonempty string list; values are parsed according to column type, then compared. |
 | Pattern | Full regular-expression match for string columns. |
 | Key | Required composite-key columns; duplicated keys are reported on second and subsequent records. Numeric keys use parsed numbers. |
