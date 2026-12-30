@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tabular-contract-kit"
+version = "0.1.0"
+description = "Dependency-free CSV data contracts for SQL and BI refresh pipelines"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT (draft; maintainer review required)"}
+keywords = ["data-quality", "csv", "data-contract", "business-intelligence", "etl"]
+
+[project.scripts]
+tabular-contract = "tabular_contract.__main__:main"
+
+[tool.setuptools]
+packages = ["tabular_contract"]

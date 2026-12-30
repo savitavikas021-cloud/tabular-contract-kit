@@ -1,0 +1,16 @@
+{
+  "name": "synthetic_orders_v1",
+  "allow_extra_columns": false,
+  "min_rows": 1,
+  "primary_key": ["order_id", "line_id"],
+  "columns": {
+    "order_id": {"type": "string", "required": true, "pattern": "ORD-[0-9]{4}"},
+    "line_id": {"type": "integer", "required": true, "min": 1, "max": 1000000},
+    "order_date": {"type": "date", "required": true},
+    "product_id": {"type": "string", "required": true, "pattern": "SKU-[0-9]{3}"},
+    "quantity": {"type": "integer", "required": true, "min": 1, "max": 1000000},
+    "unit_price_eur": {"type": "number", "required": true, "min": 0, "max": 1000000},
+    "region": {"type": "string", "required": true, "enum": ["North", "South", "West"]},
+    "is_returned": {"type": "boolean", "required": true}
+  }
+}

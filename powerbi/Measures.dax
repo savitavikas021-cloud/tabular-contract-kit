@@ -1,0 +1,15 @@
+// Add as separate measures in Power BI. QualityStatus is a disconnected table.
+Validation Status = SELECTEDVALUE(QualityStatus[Status], "Unavailable")
+
+Validation Error Count = COALESCE(SUM(QualityStatus[Error Count]), 0)
+
+Rows Checked = COALESCE(SUM(QualityStatus[Rows Checked]), 0)
+
+Rows With Errors = COALESCE(SUM(QualityStatus[Rows With Errors]), 0)
+
+// Only for the optional Orders CSV query.
+Return Adjusted Revenue EUR =
+SUMX(
+    Orders,
+    Orders[quantity] * Orders[unit_price_eur] * IF(Orders[is_returned], -1, 1)
+)

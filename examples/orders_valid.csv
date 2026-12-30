@@ -1,0 +1,6 @@
+order_id,line_id,order_date,product_id,quantity,unit_price_eur,region,is_returned
+ORD-0001,1,2026-10-01,SKU-101,2,12.50,North,false
+ORD-0001,2,2026-10-01,SKU-102,1,8.00,North,false
+ORD-0002,1,2026-10-02,SKU-101,5,12.50,South,false
+ORD-0003,1,2026-10-04,SKU-103,3,7.99,West,true
+ORD-0004,1,2026-10-05,SKU-102,2,8.00,West,false
